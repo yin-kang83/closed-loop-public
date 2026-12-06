@@ -38,6 +38,16 @@ class TestContracts(unittest.TestCase):
         self.assertEqual(q("1.005"), Decimal("1.01"))
         self.assertEqual(q(Decimal("2.344")), Decimal("2.34"))
 
+    def test_dec_rejects_float(self) -> None:
+        """float 不得进入金额管道（同族仓库纪律）：明确拒绝，不静默转成 Decimal。"""
+        with self.assertRaises(TypeError):
+            dec(1.1)
+        with self.assertRaises(TypeError):
+            q(1.005)
+        with self.assertRaises(TypeError):
+            dec(0.1 + 0.2)
+        self.assertEqual(dec("1.10"), Decimal("1.10"))
+
     def test_interval_basic(self) -> None:
         interval = Interval(dec("10"), dec("20"))
         self.assertTrue(interval.contains(dec("15")))

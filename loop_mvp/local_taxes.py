@@ -30,8 +30,12 @@ def _raw(value: Any) -> Optional[Decimal]:
         return None
     if isinstance(value, Decimal):
         return value
-    if isinstance(value, (int, float)) and not isinstance(value, bool):
-        return dec(str(value))
+    if isinstance(value, float):
+        raise TypeError(
+            f"拒绝 float：{value!r}。二进制浮点不能精确表示 0.1 等十进制数，"
+            "表内数字请用字符串或 Decimal（例如 '0.10'、'1000.00'）。")
+    if isinstance(value, int) and not isinstance(value, bool):
+        return dec(value)
     text = str(value).strip()
     if not text or text in {"-", "—", "/"}:
         return None
