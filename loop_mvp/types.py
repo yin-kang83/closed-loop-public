@@ -23,9 +23,18 @@ CENT = Decimal("0.01")
 ZERO = Decimal("0.00")
 
 
-def dec(value: "Decimal | int | float | str") -> Decimal:
+def dec(value: "Decimal | int | str") -> Decimal:
+    """转 Decimal。**拒绝 float**（同族仓库一致：金额/比率只走 Decimal）。
+
+    float 的二进制表示不能精确表达 0.1 等十进制数；静默转成 Decimal 会把误差
+    固化进账，调用方却看不出来源。请用字符串（"0.10"）或 Decimal。
+    """
     if isinstance(value, Decimal):
         return value
+    if isinstance(value, float):
+        raise TypeError(
+            f"拒绝 float：{value!r}。二进制浮点不能精确表示 0.1 等十进制数，"
+            "金额/比率请用字符串或 Decimal（例如 '0.10'、'1000.00'）。")
     return Decimal(str(value))
 
 
