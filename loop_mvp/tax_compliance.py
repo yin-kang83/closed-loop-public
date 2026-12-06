@@ -21,6 +21,12 @@ from .types import ZERO, dec, q
 YEAR_RE = re.compile(r"(20\d{2})\s*年")
 TOLERANCE = Decimal("0.01")
 
+#: 企业所得税默认税率（法定 25%）。
+#: 适用优惠税率的主体（如高新技术企业 15%）必须通过 check_prepayment(cit_rate=...)
+#: 传入实际税率，否则预缴表公式复算会对非 25% 主体误报 FLAG。
+CIT_RATE_DEFAULT = Decimal("0.25")
+
+
 # 关键行（用于报告摘要；完整逐行在报告明细里）
 KEY_ROWS = ("营业收入", "营业成本", "营业利润", "利润总额", "财务费用", "管理费用", "销售费用")
 
@@ -176,8 +182,14 @@ def check_prepayment(
     annual_tax_due: Decimal,
     annual_paid: Decimal,
     tolerance: Decimal = TOLERANCE,
+    cit_rate: Decimal = CIT_RATE_DEFAULT,
 ) -> List[ComplianceCheck]:
-    """季度预缴表公式一致性 + 预缴 vs 年度应纳差异（只报差异，不判风险）。"""
+    """季度预缴表公式一致性 + 预缴 vs 年度应纳差异（只报差异，不判风险）。
+
+    cit_rate：企业所得税税率，默认法定 25%。适用优惠税率的主体
+    （如高新技术企业 15%）必须传入实际税率，否则
+    「应纳所得税额 = 实际利润额 × 税率」的公式复算会误报 FLAG。
+    """
     checks: List[ComplianceCheck] = []
     # 定位季度表头行与行标签列
     header_index = None
@@ -225,7 +237,7 @@ def check_prepayment(
         if profit is not None:
             checks.append(_cmp("PREPAY_ACTUAL_PROFIT", quarter, q(profit + adj), actual))
         if actual is not None and due is not None:
-            checks.append(_cmp("PREPAY_TAX_FORMULA", quarter, q(actual * dec("0.25")), due))
+            checks.append(_cmp("PREPAY_TAX_FORMULA", quarter, q(actual * dec(str(cit_rate))), due))
         if due is not None and refund_q is not None:
             checks.append(_cmp("PREPAY_REFUND_FORMULA", quarter, q(due - paid_q), refund_q))
     # 年度口径：预缴 vs 年度应纳（汇算补退属正常申报，不判违规）

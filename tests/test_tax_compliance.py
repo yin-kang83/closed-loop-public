@@ -102,6 +102,28 @@ class TestPrepayment(unittest.TestCase):
         self.assertTrue(any(check.code == "PREPAY_TAX_FORMULA" and check.status == "FLAG"
                             for check in checks))
 
+    def test_default_rate_is_statutory_25_percent(self) -> None:
+        """不传 cit_rate 时保持法定 25% 口径（行为不变）。"""
+        checks = check_prepayment(PREPAY_ROWS, dec("100"), dec("100"))
+        statuses = {check.code: check.status for check in checks}
+        self.assertEqual(statuses["PREPAY_TAX_FORMULA"], "PASS")
+
+    def test_default_rate_flags_a_preferential_rate_entity(self) -> None:
+        """回归：税率写死 25% 时，适用 15% 税率的主体会被误判为公式不一致。"""
+        rows = [list(row) for row in PREPAY_ROWS]
+        rows[6][2] = "18"  # 120 × 15%（高新技术企业等优惠税率主体）
+        checks = check_prepayment(rows, dec("100"), dec("100"))
+        self.assertTrue(any(check.code == "PREPAY_TAX_FORMULA" and check.status == "FLAG"
+                            for check in checks))
+
+    def test_preferential_rate_is_not_flagged(self) -> None:
+        """传入实际税率后，优惠税率主体不应被误报 FLAG。"""
+        rows = [list(row) for row in PREPAY_ROWS]
+        rows[6][2] = "18"  # 120 × 15%
+        checks = check_prepayment(rows, dec("100"), dec("100"), cit_rate=dec("0.15"))
+        statuses = {check.code: check.status for check in checks}
+        self.assertEqual(statuses["PREPAY_TAX_FORMULA"], "PASS")
+
     def test_annual_settle_ratio(self) -> None:
         checks = check_prepayment(PREPAY_ROWS, dec("200"), dec("150"))
         annual = [check for check in checks if check.code == "ANNUAL_SETTLE"][0]

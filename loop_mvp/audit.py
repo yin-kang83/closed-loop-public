@@ -41,8 +41,36 @@ class HashChain:
         self.records.append(rec)
         return rec["record_hash"]
 
-    def verify(self) -> Tuple[bool, Optional[int]]:
-        """返回 (是否完整, 第一个坏记录下标)。"""
+    def anchor(self) -> Dict[str, Any]:
+        """链外锚点：记录条数 + 末条哈希。
+
+        链内一致性只能发现「改」，**发现不了「删」**：删掉最后一条后，
+        剩下的链依然自洽（实测 3 条删 1 条，verify() 仍返回 True）。
+        把本方法的返回值登记到链外（日志 / 邮件 / 另一系统），
+        才能用 verify(expected_len=..., expected_head=...) 发现尾部截断。
+        """
+        return {"records": len(self.records), "head": self.head}
+
+    def write_anchor(self, path: Path) -> None:
+        """把锚点写到链外的文件（登记到链外，才防得住「删」）。"""
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(canonical_json(self.anchor()) + "\n", encoding="utf-8")
+
+    @classmethod
+    def read_anchor(cls, path: Path) -> Dict[str, Any]:
+        """读回链外锚点。"""
+        return json.loads(path.read_text(encoding="utf-8").strip())
+
+    def verify(self, expected_len: Optional[int] = None,
+               expected_head: Optional[str] = None) -> Tuple[bool, Optional[int]]:
+        """返回 (是否完整, 第一个坏记录下标)。
+
+        传入链外锚点（anchor()）时可发现**尾部截断**：
+        条数对不上返回 (False, 期望条数)，末条哈希对不上返回 (False, 末条下标)。
+        不传锚点则只能发现「改」不能发现「删」——这是固有局限，不是 bug。
+        """
+        if expected_len is not None and len(self.records) != expected_len:
+            return False, expected_len
         prev = "GENESIS"
         for i, rec in enumerate(self.records):
             if rec.get("seq") != i or rec.get("prev_hash") != prev:
@@ -51,6 +79,8 @@ class HashChain:
             if rec.get("record_hash") != expected:
                 return False, i
             prev = rec["record_hash"]
+        if expected_head is not None and self.head != expected_head:
+            return False, len(self.records) - 1
         return True, None
 
     def find(self, record_hash: str) -> Optional[Dict[str, Any]]:

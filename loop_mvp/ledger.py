@@ -160,7 +160,22 @@ class TemporalLedger:
         values = self.facts_at(as_of, knowledge_at, keys)
         return fingerprint({"as_of": as_of, "knowledge_at": knowledge_at, "values": values})
 
-    def verify_facts(self) -> Tuple[bool, Optional[int]]:
+    def facts_anchor(self) -> Dict[str, Any]:
+        """事实账的链外锚点：条数 + 末条哈希。
+
+        与 HashChain.anchor() 同理：链内一致性发现不了「删」，
+        锚点必须登记到链外，才能发现尾部截断。
+        """
+        return {
+            "records": len(self.facts),
+            "head": self.facts[-1].record_hash if self.facts else "GENESIS",
+        }
+
+    def verify_facts(self, expected_len: Optional[int] = None,
+                     expected_head: Optional[str] = None) -> Tuple[bool, Optional[int]]:
+        """校验事实账哈希链。传入链外锚点时可发现尾部截断。"""
+        if expected_len is not None and len(self.facts) != expected_len:
+            return False, expected_len
         prev = "GENESIS"
         for i, rec in enumerate(self.facts):
             payload = {
@@ -177,6 +192,10 @@ class TemporalLedger:
             if rec.prev_hash != prev or rec.record_hash != expected:
                 return False, i
             prev = rec.record_hash
+        if expected_head is not None:
+            head = self.facts[-1].record_hash if self.facts else "GENESIS"
+            if head != expected_head:
+                return False, len(self.facts) - 1
         return True, None
 
     # -- 执行账 ------------------------------------------------------------
@@ -236,7 +255,18 @@ class TemporalLedger:
         self.journal.append(entry)
         return entry
 
-    def verify_journal(self) -> Tuple[bool, Optional[int]]:
+    def journal_anchor(self) -> Dict[str, Any]:
+        """执行账的链外锚点：条数 + 末条哈希。"""
+        return {
+            "records": len(self.journal),
+            "head": self.journal[-1].record_hash if self.journal else "GENESIS",
+        }
+
+    def verify_journal(self, expected_len: Optional[int] = None,
+                       expected_head: Optional[str] = None) -> Tuple[bool, Optional[int]]:
+        """校验执行账哈希链。传入链外锚点时可发现尾部截断。"""
+        if expected_len is not None and len(self.journal) != expected_len:
+            return False, expected_len
         prev = "GENESIS"
         for i, entry in enumerate(self.journal):
             if entry.seq != i or entry.prev_hash != prev:
@@ -245,6 +275,10 @@ class TemporalLedger:
             if entry.record_hash != expected:
                 return False, i
             prev = entry.record_hash
+        if expected_head is not None:
+            head = self.journal[-1].record_hash if self.journal else "GENESIS"
+            if head != expected_head:
+                return False, len(self.journal) - 1
         return True, None
 
     def replay(self, domain: Domain) -> StateSnapshot:
